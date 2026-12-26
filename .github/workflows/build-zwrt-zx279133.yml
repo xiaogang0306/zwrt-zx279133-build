@@ -86,6 +86,8 @@ jobs:
       - name: Update and install feeds
         working-directory: ${{ env.SOURCE_DIR }}
         run: |
+          grep -q '^src-git virtualhere ' feeds.conf.default || echo 'src-git virtualhere https://github.com/altman08/luci-app-virtualhere.git' >> feeds.conf.default
+          grep -q '^src-git quarkdrive ' feeds.conf.default || echo 'src-git quarkdrive https://github.com/altman08/luci-app-quarkdrive-webdav.git' >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
@@ -160,6 +162,76 @@ jobs:
           echo "GeoIP MMDB size: ${mmdb_size} bytes"
           ls -lh files/etc/nikkic/run/core/geoip.metadb files/lib/upgrade/keep.d/nikkic-geo
 
+      - name: Stage homebox, VirtualHere and prism-rs keep rules
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -euo pipefail
+          mkdir -p files/usr/bin files/etc/init.d files/etc/rc.d files/lib/upgrade/keep.d
+
+          # ---- homebox 1.0.1 (arm64-musl) ----
+          wget -q -O /tmp/homebox.tar.gz https://github.com/sirpdboy/homebox/releases/download/v1.0.1/homebox-linux-arm64-musl-v1.0.1.tar.gz
+          echo 'e645229b4cffef9ab1d4b3989f1b9523f487bf3f570c4391c4b62522de3e6b7f  /tmp/homebox.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/homebox.tar.gz -C /tmp homebox
+          install -m 0755 /tmp/homebox files/usr/bin/homebox
+          cat > files/etc/init.d/homebox <<'EOF'
+          #!/bin/sh /etc/rc.common
+
+          USE_PROCD=1
+          START=95
+          STOP=10
+
+          PROG=/usr/bin/homebox
+          PORT=3300
+
+          start_service() {
+          	procd_open_instance
+          	procd_set_param command "$PROG" serve --port "$PORT" --host 0.0.0.0
+          	procd_set_param respawn 3600 5 5
+          	procd_set_param stdout 1
+          	procd_set_param stderr 1
+          	procd_close_instance
+          }
+          EOF
+          chmod 0755 files/etc/init.d/homebox
+          ln -sfn /etc/init.d/homebox files/etc/rc.d/S95homebox
+
+          # ---- VirtualHere Server 4.8.9 (official arm64 a53 binary) ----
+          wget -q -O files/usr/bin/vhusbd https://www.virtualhere.com/sites/default/files/usbserver/vhusbdarm64a53
+          echo 'e25281275f9cd66977ef8991d0345949885cdd817abba41847a0f3a5757040a1  files/usr/bin/vhusbd' | sha256sum -c -
+          chmod 0755 files/usr/bin/vhusbd
+
+          # ---- prism-rs: keep user data (config/profile/rules/scripts) across sysupgrade ----
+          cat > files/lib/upgrade/keep.d/prism-rs <<'EOF'
+          /etc/config/prism_rs
+          /etc/prism-rs/profiles
+          /etc/prism-rs/rule
+          /etc/prism-rs/store
+          /etc/prism-rs/update-antiad.sh
+          /etc/prism-rs/update-sub.sh
+          /etc/crontabs/root
+          EOF
+          chmod 0644 files/lib/upgrade/keep.d/prism-rs
+
+          ls -l files/usr/bin/homebox files/usr/bin/vhusbd files/etc/init.d/homebox files/lib/upgrade/keep.d/prism-rs
+
+      - name: Stage Prism-RS (pig 2.0.0-r115) into rootfs
+        working-directory: ${{ env.SOURCE_DIR }}
+        env:
+          PRISM_RS_URL: https://litter.catbox.moe/zpwckx.gz
+          PRISM_RS_SHA256: 6b74f318b8cef4a7c36f2211aebd03f355a0160b6c4fd456b601d1a31a9f3e1b
+        run: |
+          set -euo pipefail
+          mkdir -p dl files
+          wget -q --tries=3 --timeout=120 -O dl/prism-rs-rootfs-r115.tar.gz "${PRISM_RS_URL}"
+          echo "${PRISM_RS_SHA256}  dl/prism-rs-rootfs-r115.tar.gz" | sha256sum -c -
+          tar -xzf dl/prism-rs-rootfs-r115.tar.gz -C files
+          test -x files/etc/init.d/prism-rs
+          test -s files/etc/prism-rs/core/concord
+          test -f files/lib/upgrade/prism-rs.sh
+          test -f files/etc/uci-defaults/99-prism-rs-defaults
+          echo "==== Prism-RS staged ===="
+          du -sh files/etc/prism-rs
+
       - name: Apply defconfig and verify selected packages
         working-directory: ${{ env.SOURCE_DIR }}
         run: |
@@ -201,6 +273,7 @@ jobs:
           find "${TARGET_PATH}" -maxdepth 1 -type f \
             \( -name '*.bin' -o -name '*.itb' -o -name '*.tar' -o -name '*.manifest' -o -name 'sha256sums' \) \
             -exec bash -c 'for f; do cp -v "$f" "../release/${TAG}-$(basename "$f")"; done' _ {} \;
+          cp -v dl/prism-rs-rootfs-r115.tar.gz ../release/prism-rs-rootfs-r115.tar.gz
           ls -lh ../release
 
       - name: Publish GitHub Release
