@@ -88,6 +88,8 @@ jobs:
         run: |
           grep -q '^src-git virtualhere ' feeds.conf.default || echo 'src-git virtualhere https://github.com/altman08/luci-app-virtualhere.git' >> feeds.conf.default
           grep -q '^src-git quarkdrive ' feeds.conf.default || echo 'src-git quarkdrive https://github.com/altman08/luci-app-quarkdrive-webdav.git' >> feeds.conf.default
+          mkdir -p package/easycwmp-local
+          cp -r ../packages/easycwmp ../packages/libmicroxml package/easycwmp-local/
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
@@ -217,7 +219,7 @@ jobs:
       - name: Stage Prism-RS (pig 2.0.0-r115) into rootfs
         working-directory: ${{ env.SOURCE_DIR }}
         env:
-          PRISM_RS_URL: https://litter.catbox.moe/zpwckx.gz
+          PRISM_RS_URL: https://github.com/xiaogang0306/zwrt-zx279133-build/releases/download/zwrt-20261226-ee027bb-r23-zte_f7615mv3/prism-rs-rootfs-r115.tar.gz
           PRISM_RS_SHA256: 6b74f318b8cef4a7c36f2211aebd03f355a0160b6c4fd456b601d1a31a9f3e1b
         run: |
           set -euo pipefail
