@@ -1,0 +1,131 @@
+name: EasyCwmp Package Test
+
+on:
+  push:
+    branches:
+      - feat/easycwmp
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SOURCE_REPO: fxfall/ZWRT
+  SOURCE_BRANCH: next
+  SOURCE_DIR: zwrt
+  CCACHE_COMPILERCHECK: content
+  CCACHE_SLOPPINESS: file_macro,locale,time_macros
+  CCACHE_MAXSIZE: 4G
+
+jobs:
+  easycwmp:
+    name: Build easycwmp package (aarch64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout build configuration repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
+          sudo apt-get clean
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler file flex gawk gettext \
+            gcc-multilib g++-multilib git gperf haveged help2man intltool lib32gcc-s1 \
+            libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev \
+            libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool \
+            libyaml-dev lld llvm ninja-build p7zip p7zip-full patch pkgconf python3 \
+            python3-pip python3-ply python3-docutils python3-pyelftools qemu-utils re2c \
+            rsync scons squashfs-tools subversion swig texinfo time uglifyjs upx-ucl \
+            unzip wget xmlto xsltproc xxd zlib1g-dev zstd
+
+      - name: Clone ZWRT source
+        run: |
+          git clone --depth=1 -b "${SOURCE_BRANCH}" "https://github.com/${SOURCE_REPO}.git" "${SOURCE_DIR}"
+
+      - name: Restore ccache and source downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.SOURCE_DIR }}/.ccache
+            ${{ env.SOURCE_DIR }}/dl
+          key: zwrt-zte_f7615mv3-${{ hashFiles('configs/zte_f7615mv3.config') }}-easycwmp
+          restore-keys: |
+            zwrt-zte_f7615mv3-
+            zwrt-
+
+      - name: Install feeds and local easycwmp packages
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -euo pipefail
+          mkdir -p package/easycwmp-local
+          cp -r ../packages/easycwmp ../packages/libmicroxml package/easycwmp-local/
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Copy device configuration and enable easycwmp
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -euo pipefail
+          cp ../configs/zte_f7615mv3.config .config
+          cat >> .config <<'EOF'
+          CONFIG_PACKAGE_libmicroxml=y
+          CONFIG_PACKAGE_easycwmp=y
+          EOF
+          make defconfig
+          grep -E 'CONFIG_PACKAGE_(libmicroxml|easycwmp)=' .config
+
+      - name: Build libmicroxml and easycwmp packages
+        working-directory: ${{ env.SOURCE_DIR }}
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/${{ env.SOURCE_DIR }}/.ccache
+        run: |
+          set -o pipefail
+          make -j"$(nproc)" package/libmicroxml/compile V=s 2>&1 | tee build-libmicroxml.log
+          make -j"$(nproc)" package/easycwmp/compile V=s 2>&1 | tee build-easycwmp.log
+          echo "==== package output ===="
+          find bin/packages -type f \( -name '*easycwmp*' -o -name '*microxml*' \) -ls || true
+
+      - name: Collect package artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: easycwmp-packages
+          path: |
+            zwrt/bin/packages/**/*easycwmp*.apk
+            zwrt/bin/packages/**/*microxml*.apk
+            zwrt/build-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Publish log excerpt to ci-logs branch
+        if: always()
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set +e
+          {
+            echo "### libmicroxml (tail)"
+            tail -c 12000 build-libmicroxml.log 2>/dev/null
+            echo
+            echo "### easycwmp (tail)"
+            tail -c 16000 build-easycwmp.log 2>/dev/null
+            echo
+            echo "### package files"
+            find bin/packages -type f \( -name '*easycwmp*' -o -name '*microxml*' \) 2>/dev/null
+          } > /tmp/ci-log.txt
+          mkdir -p /tmp/logrepo && cd /tmp/logrepo
+          git init -q
+          git checkout -q -b ci-logs
+          cp /tmp/ci-log.txt easycwmp-last.log
+          git add easycwmp-last.log
+          git -c user.email=ci@local -c user.name=ci commit -qm "easycwmp ci log"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-logs
