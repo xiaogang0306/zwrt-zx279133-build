@@ -29,7 +29,8 @@ endef
 TARGET_CFLAGS += -D_GNU_SOURCE -fcommon
 
 define Build/Configure
-	sed -i '/^AM_INIT_AUTOMAKE$$/d' $(PKG_BUILD_DIR)/configure.ac
+	grep -vx 'AM_INIT_AUTOMAKE' $(PKG_BUILD_DIR)/configure.ac > $(PKG_BUILD_DIR)/configure.ac.tmp
+	mv $(PKG_BUILD_DIR)/configure.ac.tmp $(PKG_BUILD_DIR)/configure.ac
 	(cd $(PKG_BUILD_DIR) && autoreconf -fi)
 	$(call Build/Configure/Default)
 endef

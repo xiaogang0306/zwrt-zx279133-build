@@ -100,7 +100,7 @@ jobs:
           CCACHE_DIR: ${{ github.workspace }}/${{ env.SOURCE_DIR }}/.ccache
         run: |
           set -o pipefail
-          make -j"$(nproc)" package/easycwmp/compile V=s 2>&1 | tee build-easycwmp.log || { echo "package-only compile failed, falling back to full build"; make -j"$(nproc)" V=s 2>&1 | tee -a build-easycwmp.log; }
+          make -j"$(nproc)" package/easycwmp/compile V=s 2>&1 | tee build-easycwmp.log
           echo "==== package output ===="
           find bin/packages -type f \( -name '*easycwmp*' -o -name '*microxml*' \) -ls || true
 
@@ -115,6 +115,15 @@ jobs:
             zwrt/build-easycwmp.log
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Save staging ccache cache even on failure
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            zwrt/.ccache
+            zwrt/staging_dir
+          key: ezc-staging-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Publish log excerpt to ci-logs branch
         if: always()
