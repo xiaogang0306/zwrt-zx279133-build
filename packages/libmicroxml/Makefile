@@ -55,8 +55,7 @@ define Build/InstallDev
 		'Name: microxml' \
 		'Description: microxml XML parsing library' \
 		'Version: 1.0' \
-		'Libs: -L$${libdir} -lmicroxml' \
-		'Cflags: -I$${includedir}' \
+		'Libs: -lmicroxml' \
 		> $(1)/usr/lib/pkgconfig/microxml.pc
 endef
 
