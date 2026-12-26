@@ -26,9 +26,13 @@ endef
 
 define Build/Configure
 	printf '%s\n' \
+		'/* generated for OpenWrt cross build (mirrors config.h.in) */' \
+		'#include <stdio.h>' \
+		'#include <stdlib.h>' \
+		'#include <string.h>' \
+		'#include <stdarg.h>' \
+		'#include <ctype.h>' \
 		'#define MXML_VERSION "microxml 1.0"' \
-		'#define MICROXML_VERSION "microxml v1.0"' \
-		'#define inline' \
 		'#define HAVE_LONG_LONG 1' \
 		'#define HAVE_SNPRINTF 1' \
 		'#define HAVE_VSNPRINTF 1' \

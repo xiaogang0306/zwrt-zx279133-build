@@ -52,14 +52,16 @@ jobs:
         run: |
           git clone --depth=1 -b "${SOURCE_BRANCH}" "https://github.com/${SOURCE_REPO}.git" "${SOURCE_DIR}"
 
-      - name: Restore ccache and source downloads
+      - name: Restore ccache, downloads and staging dir
         uses: actions/cache@v4
         with:
           path: |
             ${{ env.SOURCE_DIR }}/.ccache
             ${{ env.SOURCE_DIR }}/dl
-          key: zwrt-zte_f7615mv3-${{ hashFiles('configs/zte_f7615mv3.config') }}-easycwmp
+            ${{ env.SOURCE_DIR }}/staging_dir
+          key: ezc-staging-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            ezc-staging-
             zwrt-zte_f7615mv3-
             zwrt-
 

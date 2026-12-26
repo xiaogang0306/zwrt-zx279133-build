@@ -11,7 +11,6 @@ PKG_MIRROR_HASH:=skip
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=zwrt-zx279133-build
-PKG_FIXUP:=autoreconf
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -27,6 +26,12 @@ define Package/easycwmp/description
 endef
 
 TARGET_CFLAGS += -D_GNU_SOURCE
+
+define Build/Configure
+	sed -i '/^AM_INIT_AUTOMAKE$$/d' $(PKG_BUILD_DIR)/configure.ac
+	(cd $(PKG_BUILD_DIR) && autoreconf -fi)
+	$(call Build/Configure/Default)
+endef
 
 CONFIGURE_ARGS += \
 	--enable-jsonc=1 \
