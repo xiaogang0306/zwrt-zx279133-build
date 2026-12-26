@@ -84,14 +84,21 @@ jobs:
           make defconfig
           grep -E 'CONFIG_PACKAGE_(libmicroxml|easycwmp)=' .config
 
-      - name: Build libmicroxml and easycwmp packages
+      - name: Build tools and toolchain
         working-directory: ${{ env.SOURCE_DIR }}
         env:
           CCACHE_DIR: ${{ github.workspace }}/${{ env.SOURCE_DIR }}/.ccache
         run: |
           set -o pipefail
-          make -j"$(nproc)" package/libmicroxml/compile V=s 2>&1 | tee build-libmicroxml.log
-          make -j"$(nproc)" package/easycwmp/compile V=s 2>&1 | tee build-easycwmp.log
+          make -j"$(nproc)" tools/install toolchain/install V=s 2>&1 | tee build-toolchain.log
+
+      - name: Build easycwmp (with dependencies, full compile)
+        working-directory: ${{ env.SOURCE_DIR }}
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/${{ env.SOURCE_DIR }}/.ccache
+        run: |
+          set -o pipefail
+          make -j"$(nproc)" package/easycwmp/compile V=s 2>&1 | tee build-easycwmp.log || { echo "package-only compile failed, falling back to full build"; make -j"$(nproc)" V=s 2>&1 | tee -a build-easycwmp.log; }
           echo "==== package output ===="
           find bin/packages -type f \( -name '*easycwmp*' -o -name '*microxml*' \) -ls || true
 
@@ -103,7 +110,7 @@ jobs:
           path: |
             zwrt/bin/packages/**/*easycwmp*.apk
             zwrt/bin/packages/**/*microxml*.apk
-            zwrt/build-*.log
+            zwrt/build-easycwmp.log
           if-no-files-found: ignore
           retention-days: 7
 
@@ -113,11 +120,13 @@ jobs:
         run: |
           set +e
           {
-            echo "### libmicroxml (tail)"
-            tail -c 12000 build-libmicroxml.log 2>/dev/null
+            echo "### easycwmp related lines"
+            grep -n -i -E "easycwmp|microxml|Error [0-9]" build-easycwmp.log 2>/dev/null | tail -200
+            echo "### tail"
+            tail -c 12000 build-easycwmp.log 2>/dev/null
             echo
-            echo "### easycwmp (tail)"
-            tail -c 16000 build-easycwmp.log 2>/dev/null
+            echo "### toolchain (tail)"
+            tail -c 3000 build-toolchain.log 2>/dev/null
             echo
             echo "### package files"
             find bin/packages -type f \( -name '*easycwmp*' -o -name '*microxml*' \) 2>/dev/null
