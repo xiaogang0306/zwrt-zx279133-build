@@ -25,7 +25,8 @@ define Package/easycwmp/description
  EasyCwmp is an open source implementation of the client CWMP (TR-069) protocol.
 endef
 
-TARGET_CFLAGS += -D_GNU_SOURCE
+# -fcommon: upstream cwmp.h defines event_code_array in a header (old GCC behaviour)
+TARGET_CFLAGS += -D_GNU_SOURCE -fcommon
 
 define Build/Configure
 	sed -i '/^AM_INIT_AUTOMAKE$$/d' $(PKG_BUILD_DIR)/configure.ac
@@ -52,6 +53,7 @@ define Package/easycwmp/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/bin/easycwmpd $(1)/usr/sbin/
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/ext/openwrt/config/easycwmp $(1)/etc/config/
+	sed -i "s/option enable '1'/option enable '0'/" $(1)/etc/config/easycwmp
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/ext/openwrt/init.d/easycwmpd $(1)/etc/init.d/
 	$(INSTALL_DIR) $(1)/usr/share/easycwmp/functions

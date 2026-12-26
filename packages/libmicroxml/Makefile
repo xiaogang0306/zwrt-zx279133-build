@@ -25,19 +25,13 @@ define Package/libmicroxml/description
 endef
 
 define Build/Configure
-	printf '%s\n' \
-		'/* generated for OpenWrt cross build (mirrors config.h.in) */' \
-		'#include <stdio.h>' \
-		'#include <stdlib.h>' \
-		'#include <string.h>' \
-		'#include <stdarg.h>' \
-		'#include <ctype.h>' \
-		'#define MXML_VERSION "microxml 1.0"' \
-		'#define HAVE_LONG_LONG 1' \
-		'#define HAVE_SNPRINTF 1' \
-		'#define HAVE_VSNPRINTF 1' \
-		'#define HAVE_STRDUP 1' \
-		> $(PKG_BUILD_DIR)/config.h
+	sed -e 's@#undef HAVE_LONG_LONG@#define HAVE_LONG_LONG 1@' \
+		-e 's@#undef HAVE_SNPRINTF@#define HAVE_SNPRINTF 1@' \
+		-e 's@#undef HAVE_VSNPRINTF@#define HAVE_VSNPRINTF 1@' \
+		-e 's@#undef HAVE_STRDUP@#define HAVE_STRDUP 1@' \
+		-e 's@#undef HAVE_PTHREAD_H@/* #undef HAVE_PTHREAD_H */@' \
+		-e 's@#define MXML_VERSION.*@#define MXML_VERSION "microxml 1.0"@' \
+		$(PKG_BUILD_DIR)/config.h.in > $(PKG_BUILD_DIR)/config.h
 endef
 
 define Build/Compile
