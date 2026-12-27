@@ -32,7 +32,9 @@ function parseStatus(out) {
 
 return view.extend({
 	load: function() {
-		return helper('status').then(parseStatus);
+		return helper('status').then(function(res) {
+			return parseStatus(res.stdout);
+		});
 	},
 
 	setMessage: function(text) {
