@@ -1,0 +1,148 @@
+name: LuCI app easycwmp Test Build
+
+on:
+  push:
+    branches:
+      - feat/luci-easycwmp
+    paths:
+      - packages/luci-app-easycwmp/**
+      - .github/workflows/easycwmp-luci-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SOURCE_REPO: fxfall/ZWRT
+  SOURCE_BRANCH: next
+  SOURCE_DIR: zwrt
+  CCACHE_COMPILERCHECK: content
+  CCACHE_SLOPPINESS: file_macro,locale,time_macros
+  CCACHE_MAXSIZE: 4G
+
+jobs:
+  luci:
+    name: Build luci-app-easycwmp
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout build configuration repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
+          sudo apt-get clean
+          df -h
+
+      - name: Clone ZWRT source
+        run: |
+          git clone --depth=1 -b "${SOURCE_BRANCH}" "https://github.com/${SOURCE_REPO}.git" "${SOURCE_DIR}"
+
+      - name: Restore staging/toolchain cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.SOURCE_DIR }}/.ccache
+            ${{ env.SOURCE_DIR }}/dl
+            ${{ env.SOURCE_DIR }}/staging_dir
+          key: luci-ezc-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ezc-staging-
+            zwrt-zte_f7615mv3-
+
+      - name: Update and install feeds with local packages
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -euo pipefail
+          mkdir -p package/easycwmp-local
+          cp -r ../packages/easycwmp ../packages/libmicroxml ../packages/luci-app-easycwmp package/easycwmp-local/
+          chmod 0755 package/easycwmp-local/luci-app-easycwmp/root/usr/libexec/easycwmp-panel
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Prepare configuration
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -euo pipefail
+          cp ../configs/zte_f7615mv3.config .config
+          cat >> .config <<'EOF'
+          CONFIG_PACKAGE_luci-app-easycwmp=y
+          EOF
+          make defconfig
+          grep -E 'CONFIG_PACKAGE_(luci-app-easycwmp|easycwmp|libmicroxml)=' .config
+
+      - name: Prepare tools and toolchain from cache
+        working-directory: ${{ env.SOURCE_DIR }}
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/${{ env.SOURCE_DIR }}/.ccache
+        run: |
+          set -o pipefail
+          make -j"$(nproc)" tools/install toolchain/install V=s 2>&1 | tee build-toolchain.log
+
+      - name: Build luci-app-easycwmp
+        working-directory: ${{ env.SOURCE_DIR }}
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/${{ env.SOURCE_DIR }}/.ccache
+        run: |
+          set -o pipefail
+          make -j"$(nproc)" package/luci-app-easycwmp/compile V=s 2>&1 | tee build-luci.log
+          echo "==== package output ===="
+          find bin/packages -type f -name '*luci-app-easycwmp*' -ls || true
+
+      - name: Collect artifact
+        if: success()
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -euo pipefail
+          mkdir -p ../release
+          apk="$(find bin/packages -type f -name 'luci-app-easycwmp*.apk' | head -n 1)"
+          test -n "${apk}"
+          cp -v "${apk}" ../release/
+          ls -lh ../release/
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-easycwmp-buildlog
+          path: |
+            zwrt/build-luci.log
+            zwrt/build-toolchain.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Publish test Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: luci-easycwmp-test-r${{ github.run_number }}
+          name: luci-app-easycwmp test r${{ github.run_number }}
+          body: |
+            Test build of `luci-app-easycwmp` (LuCI panel for easycwmp 1.8.6-r1 on ZX279133 ZWRT).
+            Install on device: `apk add --allow-untrusted /tmp/luci-app-easycwmp-1.0.0-r1.apk`
+          files: release/*
+
+      - name: Publish log excerpt to ci-logs branch
+        if: always()
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set +e
+          {
+            echo "### luci build related lines"
+            grep -n -i -E "luci-app-easycwmp|Error [0-9]|error:" build-luci.log 2>/dev/null | tail -150
+            echo "### tail"
+            tail -c 8000 build-luci.log 2>/dev/null
+            echo
+            echo "### package files"
+            find bin/packages -type f -name '*luci-app-easycwmp*' 2>/dev/null
+          } > /tmp/ci-log.txt
+          mkdir -p /tmp/logrepo && cd /tmp/logrepo
+          git init -q
+          git checkout -q -b ci-logs
+          cp /tmp/ci-log.txt easycwmp-luci-last.log
+          git add easycwmp-luci-last.log
+          git -c user.email=ci@local -c user.name=ci commit -qm "luci-app-easycwmp ci log"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-logs
