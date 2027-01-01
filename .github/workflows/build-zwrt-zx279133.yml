@@ -14,6 +14,11 @@ env:
   SOURCE_BRANCH: master
   SOURCE_DIR: zwrt
   TARGET_PATH: bin/targets/zte/zx279133
+  NIKKIC_REPO: xiaogang0306/nikki-concord
+  NIKKIC_RELEASE_TAG: zx279133-r5
+  NIKKIC_APK_NAME: luci-app-nikki-concord-0.1.1-r5_aarch64_cortex-a53.apk
+  NIKKIC_APK_URL: https://github.com/xiaogang0306/nikki-concord/releases/download/zx279133-r5/luci-app-nikki-concord-0.1.1-r5_aarch64_cortex-a53.apk
+  NIKKIC_APK_SHA256: 7d4d2b46c2ef2283106b4fb45dd25323d0b1e5c5af8fc1e0d0cbca81ade4c20b
   CCACHE_COMPILERCHECK: content
   CCACHE_SLOPPINESS: file_macro,locale,time_macros
   CCACHE_MAXSIZE: 4G
@@ -107,7 +112,59 @@ jobs:
         working-directory: ${{ env.SOURCE_DIR }}
         run: cp "../configs/${{ matrix.device }}.config" .config
 
-      - name: Stage homebox, VirtualHere and prism-rs keep rules
+      - name: Download and unpack self-built Nikki Concord APK into rootfs
+        working-directory: ${{ env.SOURCE_DIR }}
+        env:
+          NIKKIC_APK: dl/${{ env.NIKKIC_APK_NAME }}
+          NIKKIC_ROOTFS: files
+        run: |
+          set -euo pipefail
+          mkdir -p dl files
+          wget -q --tries=3 --timeout=120 -O "${NIKKIC_APK}" "${NIKKIC_APK_URL}"
+          echo "${NIKKIC_APK_SHA256}  ${NIKKIC_APK}" | sha256sum -c -
+
+          python3 - <<'PY'
+          import io, os, tarfile, zlib
+          apk_path = os.environ["NIKKIC_APK"]
+          rootfs = os.environ["NIKKIC_ROOTFS"]
+          raw = open(apk_path, "rb").read()
+          streams, pos = [], 0
+          while pos < len(raw):
+              decoder = zlib.decompressobj(31)
+              streams.append(decoder.decompress(raw[pos:]))
+              pos = len(raw) - len(decoder.unused_data)
+          if len(streams) < 2:
+              raise SystemExit("Nikki Concord APK structure error: data archive missing")
+          with tarfile.open(fileobj=io.BytesIO(streams[1]), mode="r:") as tar:
+              tar.extractall(rootfs, filter="data")
+          PY
+
+          # Preserve executable bits for the init/LuCI helper scripts.
+          chmod 0755 files/etc/init.d/nikkic files/usr/libexec/nikkic-log files/usr/libexec/nikkic/nikkic-npu
+          chmod 0755 files/etc/nikkic/scripts/*.sh files/etc/uci-defaults/99_*_nikkic
+          mkdir -p files/etc/rc.d
+          ln -sfn /etc/init.d/nikkic files/etc/rc.d/S99nikkic
+
+          # Raw-payload APK: usr/libexec/nikkic/concord is the gzip core for RAM storage.
+          if gzip -t files/usr/libexec/nikkic/concord; then
+              chmod 0644 files/usr/libexec/nikkic/concord
+          else
+              chmod 0755 files/usr/libexec/nikkic/concord
+          fi
+
+          test -f files/etc/config/nikkic
+          test -x files/etc/init.d/nikkic
+          test -x files/etc/uci-defaults/99_init_nikkic
+          test -x files/etc/uci-defaults/99_firewall_nikkic
+          test -f files/lib/upgrade/keep.d/nikkic
+          test -s files/etc/nikkic/run/core/geoip.metadb
+          test -x files/etc/nikkic/scripts/tailscale-guard.sh
+          test -x files/usr/libexec/nikkic/nikkic-npu
+          echo "==== Nikki Concord rootfs staged (${NIKKIC_RELEASE_TAG}) ===="
+          find files/etc/nikkic files/usr/libexec/nikkic -maxdepth 3 -type f | sort | sed -n '1,160p'
+          ls -l files/etc/rc.d/S99nikkic files/usr/libexec/nikkic/concord files/etc/nikkic/run/core/geoip.metadb
+
+      - name: Stage homebox, VirtualHere and sysupgrade keep rules
         working-directory: ${{ env.SOURCE_DIR }}
         run: |
           set -euo pipefail
@@ -139,7 +196,26 @@ jobs:
           EOF
           chmod 0644 files/lib/upgrade/keep.d/prism-rs
 
-          ls -l files/usr/bin/homebox files/usr/bin/vhusbd files/lib/upgrade/keep.d/prism-rs
+          # ---- nikkic: preserve UCI config and user data across sysupgrade ----
+          cat > files/lib/upgrade/keep.d/nikkic-firmware <<'EOF'
+          /etc/config/nikkic
+          /etc/nikkic/profiles/
+          /etc/nikkic/subscriptions/
+          /etc/nikkic/mixin.yaml
+          /etc/nikkic/run/core/providers/rule/
+          /etc/nikkic/run/core/providers/proxy/
+          /etc/nikkic/run/core/rules/
+          /etc/nikkic/run/core/proxies/
+          /etc/nikkic/run/core/fake-ip.cache
+          /etc/nikkic/run/core/fake-ip6.cache
+          /etc/nikkic/run/core/geoip.metadb
+          /etc/nikkic/run/selections.json
+          /etc/nikkic/cn-bypass/
+          /etc/crontabs/root
+          EOF
+          chmod 0644 files/lib/upgrade/keep.d/nikkic-firmware
+
+          ls -l files/usr/bin/homebox files/usr/bin/vhusbd files/lib/upgrade/keep.d/
 
       - name: Download standalone Prism-RS rootfs for Release artifact
         working-directory: ${{ env.SOURCE_DIR }}
@@ -209,4 +285,6 @@ jobs:
             - Source: `${SOURCE_REPO}@${SOURCE_BRANCH}` (`${{ steps.source.outputs.sha }}`)
             - Device: `${{ matrix.device }}`
             - Config: `configs/${{ matrix.device }}.config`
+            - Default proxy: self-built `luci-app-nikki-concord` (`${{ env.NIKKIC_RELEASE_TAG }}`, `${{ env.NIKKIC_APK_NAME }}`, sha256 `${{ env.NIKKIC_APK_SHA256 }}`), unpacked into rootfs; keep.d preserves `/etc/config/nikkic` and `/etc/nikkic` user data across sysupgrade.
+            - Prism-RS remains an optional standalone tarball for manual install only.
           files: release/*
