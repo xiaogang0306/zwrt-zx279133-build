@@ -11,7 +11,7 @@
 
 ### 代理与网络服务
 
-- **Nikki Concord（nikkic，默认代理）**：由 `xiaogang0306/nikki-concord` 自编译的 ZX279133 aarch64 APK 在 CI 中解包进固件 rootfs（当前固定 `zx279133-r5` / `luci-app-nikki-concord-0.1.1-r5_aarch64_cortex-a53.apk`，下载后校验 sha256）。APK 自带 Concord 核心、LuCI 面板、`npu.sh`/`nikkic-npu`、`tailscale-guard.sh`、`geoip.metadb` 与 `lib/upgrade/keep.d/nikkic`；CI 另写入 `lib/upgrade/keep.d/nikkic-firmware` 保护 `/etc/config/nikkic`、profile/订阅/mixin/规则/缓存/cn-bypass 和 `/etc/crontabs/root`。保存配置升级固件后 UCI 配置、代理节点和规则保留，而 init/LuCI/核心二进制随新固件更新；首次启动由 `uci-defaults` 重新注册防火墙并确保服务启用（`/etc/rc.d/S99nikkic`）。
+- **Nikki Concord（nikkic，默认代理）**：由 `xiaogang0306/nikki-concord` 自编译的 ZX279133 aarch64 APK 在 CI 中解包进固件 rootfs（当前固定 `zx279133-r6` / `luci-app-nikki-concord-0.1.1-r6_aarch64_cortex-a53.apk`，下载后校验 sha256）。APK 自带 Concord 核心、LuCI 面板、`npu.sh`/`nikkic-npu`、`tailscale-guard.sh`、`geoip.metadb` 与 `lib/upgrade/keep.d/nikkic`；CI 另写入 `lib/upgrade/keep.d/nikkic-firmware` 保护 `/etc/config/nikkic`、profile/订阅/mixin/规则/缓存/cn-bypass 和 `/etc/crontabs/root`。保存配置升级固件后 UCI 配置、代理节点和规则保留，而 init/LuCI/核心二进制随新固件更新；首次启动由 `uci-defaults` 重新注册防火墙并确保服务启用（`/etc/rc.d/S99nikkic`）。
 - **Prism-RS**：不进入固件 rootfs、不再作为默认代理；r115 tarball 仍作为独立 Release 产物保留，可选手动安装，旧配置由 `prism-rs` keep 规则保护。
 - **Tailscale**：`tailscale` 与 `luci-app-tailscale-community`。
 - **Lumen**：`luci-app-lumen`，用于 DDNS、ACME、反向代理和端口中继。

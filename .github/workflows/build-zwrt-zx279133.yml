@@ -15,10 +15,10 @@ env:
   SOURCE_DIR: zwrt
   TARGET_PATH: bin/targets/zte/zx279133
   NIKKIC_REPO: xiaogang0306/nikki-concord
-  NIKKIC_RELEASE_TAG: zx279133-r5
-  NIKKIC_APK_NAME: luci-app-nikki-concord-0.1.1-r5_aarch64_cortex-a53.apk
-  NIKKIC_APK_URL: https://github.com/xiaogang0306/nikki-concord/releases/download/zx279133-r5/luci-app-nikki-concord-0.1.1-r5_aarch64_cortex-a53.apk
-  NIKKIC_APK_SHA256: 7d4d2b46c2ef2283106b4fb45dd25323d0b1e5c5af8fc1e0d0cbca81ade4c20b
+  NIKKIC_RELEASE_TAG: zx279133-r6
+  NIKKIC_APK_NAME: luci-app-nikki-concord-0.1.1-r6_aarch64_cortex-a53.apk
+  NIKKIC_APK_URL: https://github.com/xiaogang0306/nikki-concord/releases/download/zx279133-r6/luci-app-nikki-concord-0.1.1-r6_aarch64_cortex-a53.apk
+  NIKKIC_APK_SHA256: 4fd51fdfd784df6b55259c0729cb01ae26ffb79e28da4c0ff674cc668519c735
   CCACHE_COMPILERCHECK: content
   CCACHE_SLOPPINESS: file_macro,locale,time_macros
   CCACHE_MAXSIZE: 4G
