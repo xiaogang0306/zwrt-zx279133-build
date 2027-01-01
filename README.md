@@ -1,18 +1,18 @@
 # ZWRT ZX279133 固件编译仓库
 
-轻量编译配置仓库；不在仓库内保存 ZWRT 源码。GitHub Actions 每次 clone `fxfall/ZWRT@next` 后编译。
+轻量编译配置仓库；不在仓库内保存 ZWRT 源码。GitHub Actions 每次 clone `fxfall/ZWRT@master` 后更新 feeds 再编译；仓库只保留这一条主线工作流。
 
 ## 机型矩阵
 
 - `star_sg350h`：STAR SG350H，输出 sysupgrade 与 initramfs。
-- `zte_f7615mv3`：ZTE F7615MV3，当前 Stage-1 阶段仅输出 initramfs，供 TTL + TFTP 内存引导验证；不生成可直接写闪存的 sysupgrade。
+- `zte_f7615mv3`：ZTE F7615MV3，输出 sysupgrade 与 initramfs。
 
 ## 内置插件方向
 
 ### 代理与网络服务
 
-- **Prism-RS**：不随固件 rootfs 打包；r115 tarball 作为独立 Release 产物保留，全新刷机后手动安装。已安装的配置、规则、资料和核心文件由 sysupgrade keep/升级脚本保护。
-- **Nikki Concord（nikkic）**：APK、核心二进制和离线 GeoIP 数据不再打包进固件；APK 后续需要时手动安装。APK 声明的运行依赖保留在机型配置中，避免重装时缺少防火墙、TPROXY、TUN、ucode、证书和命令行工具。
+- **Nikki Concord（nikkic，默认代理）**：由 `xiaogang0306/nikki-concord` 自编译的 ZX279133 aarch64 APK 在 CI 中解包进固件 rootfs（当前固定 `zx279133-r5` / `luci-app-nikki-concord-0.1.1-r5_aarch64_cortex-a53.apk`，下载后校验 sha256）。APK 自带 Concord 核心、LuCI 面板、`npu.sh`/`nikkic-npu`、`tailscale-guard.sh`、`geoip.metadb` 与 `lib/upgrade/keep.d/nikkic`；CI 另写入 `lib/upgrade/keep.d/nikkic-firmware` 保护 `/etc/config/nikkic`、profile/订阅/mixin/规则/缓存/cn-bypass 和 `/etc/crontabs/root`。保存配置升级固件后 UCI 配置、代理节点和规则保留，而 init/LuCI/核心二进制随新固件更新；首次启动由 `uci-defaults` 重新注册防火墙并确保服务启用（`/etc/rc.d/S99nikkic`）。
+- **Prism-RS**：不进入固件 rootfs、不再作为默认代理；r115 tarball 仍作为独立 Release 产物保留，可选手动安装，旧配置由 `prism-rs` keep 规则保护。
 - **Tailscale**：`tailscale` 与 `luci-app-tailscale-community`。
 - **Lumen**：`luci-app-lumen`，用于 DDNS、ACME、反向代理和端口中继。
 - 防火墙与透明代理运行时：`firewall4`、`nftables-json`、`iputils-arping`、`ucode-mod-fs`、`ucode-mod-ubus`。
@@ -41,7 +41,7 @@
 
 ## nikkic 保留的运行依赖
 
-来自 `luci-app-nikki-concord` APK 控制信息，并在两个机型配置中保留：
+来自 `luci-app-nikki-concord` APK 控制信息，两个机型配置中保留以下运行依赖（APK 本身由 CI 解包进 rootfs，不通过 feeds 构建）：
 
 - `rpcd-mod-ucode`、`ucode-mod-uci`
 - `ca-bundle`、`curl`、`yq`、`ip-full`、`jsonfilter`
@@ -51,7 +51,7 @@
 
 ## F7615MV3 临时补丁
 
-CI 在 clone next 后，把 F7615MV3 DTS 中 2.5G PHY 复位脚从 `gpio0.8` 改为真机验证可用的 `gpio1.0`；上游合入后可删除该步骤。
+CI 在 clone master 后，把 F7615MV3 DTS 中 2.5G PHY 复位脚从 `gpio0.8` 改为真机验证可用的 `gpio1.0`；上游合入后可删除该步骤。
 
 ## 缓存
 
@@ -61,7 +61,8 @@ CI 在 clone next 后，把 F7615MV3 DTS 中 2.5G PHY 复位脚从 `gpio0.8` 改
 
 ## 重建范围
 
-- 本次重建只包含 ZWRT ZX279133 矩阵：`star_sg350h`、`zte_f7615mv3`。
+- 本次重建包含 ZWRT ZX279133 矩阵：`star_sg350h`、`zte_f7615mv3`。
+- 仅保留 `.github/workflows/build-zwrt-zx279133.yml` 主线工作流（`fxfall/ZWRT@master`）；旧 `build-zwrt-zx279133-nnp.yml` 测试工作流已删除。
 - AN7581 / PonWrt 仓库不推送、不触发、不清缓存。
-- Prism-RS 本体不进入固件；代理运行依赖、sysupgrade keep 规则和独立 rootfs tarball 继续保留。
-- 每个 Job 启动时 clone 最新 `fxfall/ZWRT@next`；编译完成后用 Release tag 或 build.log 中的源码 SHA 核对上游修复是否包含在内。
+- 固件默认内置自编译 nikkic；Prism-RS 仅保留为独立 rootfs tarball 可选安装，不进入固件 rootfs。
+- 每个 Job 启动时 clone 最新 `fxfall/ZWRT@master` 并执行 `feeds update -a` / `feeds install -a`；编译完成后用 Release tag 或 build.log 中的源码 SHA 核对上游修复是否包含在内。
